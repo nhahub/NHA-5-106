@@ -1,0 +1,11 @@
+CREATE WAREHOUSE IF NOT EXISTS my_wh
+  WAREHOUSE_SIZE = 'XSMALL' AUTO_SUSPEND = 60 AUTO_RESUME = TRUE;
+
+CREATE DATABASE IF NOT EXISTS vessel_detention;
+CREATE SCHEMA IF NOT EXISTS vessel_detention.stage;
+CREATE SCHEMA IF NOT EXISTS vessel_detention.bronze;
+CREATE SCHEMA IF NOT EXISTS vessel_detention.silver;
+CREATE SCHEMA IF NOT EXISTS vessel_detention.gold;
+
+USE WAREHOUSE my_wh;
+USE SCHEMA vessel_detention.stage;

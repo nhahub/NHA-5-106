@@ -1,0 +1,77 @@
+models:
+  - name: silver_ship_details
+    description: "Cleaned unique vessel master records deduplicated by IMO."
+    columns:
+      - name: imo
+        description: "Unique IMO vessel identification number."
+        tests:
+          - unique
+          - not_null
+
+  - name: silver_company_details
+    description: "Cleaned unique ISM company records deduplicated by company_imo."
+    columns:
+      - name: company_imo
+        tests:
+          - unique
+          - not_null
+
+  - name: silver_inspection_details
+    description: "Cleaned inspection header records from detailed inspection pages."
+    columns:
+      - name: inspection_id
+        tests:
+          - unique
+          - not_null
+
+  - name: silver_tokyo_mou_inspections
+    description: "Cleaned main Tokyo MoU inspection search records."
+    columns:
+      - name: inspection_id
+        tests:
+          - unique
+          - not_null
+      - name: imo
+        tests:
+          - not_null
+
+  - name: silver_detentions
+    description: "Cleaned vessel detention records with parsed dates and country."
+    columns:
+      - name: detention_id
+        tests:
+          - unique
+          - not_null
+      - name: imo
+        tests:
+          - not_null
+
+  - name: silver_certificates
+    description: "Cleaned statutory certificates checked during inspections."
+    columns:
+      - name: inspection_id
+        tests:
+          - not_null
+      - name: cert_code
+        tests:
+          - not_null
+
+  - name: silver_deficiencies
+    description: "Cleaned individual deficiencies logged per inspection."
+    columns:
+      - name: inspection_id
+        tests:
+          - not_null
+      - name: def_code
+        tests:
+          - not_null
+
+  - name: silver_detention_deficiencies
+    description: "Cleaned root-cause deficiencies and RO responsibility for detained vessels."
+    columns:
+      - name: detention_id
+        tests:
+          - not_null
+      - name: def_code
+        tests:
+          - not_null

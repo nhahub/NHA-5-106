@@ -1,0 +1,12 @@
+sources:
+-  name: staging
+   schema: STAGE
+   tables:
+      - name: certificates
+      - name: COMPANY_DETAILS
+      - name: deficiencies
+      - name: detention_deficiencies
+      - name: detentions
+      - name: inspection_details
+      - name: ship_details
+      - name: tokyo_mou_inspections

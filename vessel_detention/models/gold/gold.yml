@@ -1,0 +1,132 @@
+models:
+  # ================= DIMENSIONS =================
+  - name: dim_ship
+    description: "Vessel dimension containing standardized ship attributes and size categories."
+    columns:
+      - name: imo
+        description: "Primary key - Vessel IMO number."
+        tests:
+          - unique
+          - not_null
+      - name: ship_size_category
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['Unknown', 'Small (< 5k GT)', 'Medium (5k - 25k GT)', 'Large (25k - 60k GT)', 'Very Large (60k+ GT)']
+
+  - name: dim_company
+    description: "ISM Company dimension containing contact and registration details."
+    columns:
+      - name: company_imo
+        description: "Primary key - Company IMO number."
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_port
+    description: "Port and inspecting Maritime Authority dimension."
+    columns:
+      - name: port_key
+        description: "Surrogate primary key hashed from authority and port."
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_certificate_type
+    description: "Standardized catalog of maritime statutory certificate codes."
+    columns:
+      - name: cert_code
+        description: "Primary key - Certificate code."
+        tests:
+          - unique
+          - not_null
+
+  - name: dim_deficiency_type
+    description: "Standardized 5-digit catalog of Tokyo MoU deficiency codes and categories."
+    columns:
+      - name: def_code
+        description: "Primary key - 5-digit padded deficiency code."
+        tests:
+          - unique
+          - not_null
+
+  # ================= FACTS =================
+  - name: fact_inspections
+    description: "Central fact table at the inspection grain with aggregated deficiency, certificate, and detention metrics."
+    columns:
+      - name: inspection_id
+        description: "Primary key - Unique inspection GUID."
+        tests:
+          - unique
+          - not_null
+      - name: imo
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_ship')
+                field: imo
+      - name: company_imo
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_company')
+                field: company_imo
+      - name: port_key
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_port')
+                field: port_key
+      - name: detention_flag
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+
+  - name: fact_deficiencies
+    description: "Fact table at the individual deficiency grain linked to inspection, ship, company, port, and deficiency type."
+    columns:
+      - name: deficiency_key
+        description: "Surrogate primary key per deficiency record."
+        tests:
+          - unique
+          - not_null
+      - name: inspection_id
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fact_inspections')
+                field: inspection_id
+      - name: def_code
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_deficiency_type')
+                field: def_code
+
+  - name: fact_certificates
+    description: "Fact table at the inspected certificate grain tracking expiry status at the time of inspection."
+    columns:
+      - name: certificate_key
+        description: "Surrogate primary key per inspected certificate."
+        tests:
+          - unique
+          - not_null
+      - name: inspection_id
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fact_inspections')
+                field: inspection_id
+      - name: cert_code
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_certificate_type')
+                field: cert_code

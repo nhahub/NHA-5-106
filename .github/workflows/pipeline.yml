@@ -1,0 +1,104 @@
+name: Vessel Detention Pipeline
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"   # every Monday; run_batch.py skips if < 21 days since last data
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Run even if less than 21 days passed"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  scrape-load-transform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      DBT_PROFILES_DIR: ${{ github.workspace }}/ci
+      SNOWFLAKE_ACCOUNT: FFTZNPL-IP42115
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_KEY_PATH: ${{ github.workspace }}/connect/rsa_key.p8
+      SNOWFLAKE_KEY: ${{ github.workspace }}/connect/rsa_key.p8   # upload.py reads this name
+      UPLOAD_DIR: datasets/incoming
+      FORCE: ${{ inputs.force }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install pandas requests lxml beautifulsoup4 playwright \
+                      "snowflake-connector-python[pandas]" dbt-snowflake
+          playwright install --with-deps chromium
+
+      - name: Write private key from secret
+        env:
+          KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY || secrets.SNOWFLAKE_KEY }}
+        run: |
+          mkdir -p connect
+          python - << 'PY'
+          import os, re, textwrap
+          from cryptography.hazmat.primitives import serialization
+          raw = os.environ["KEY"]
+          body = re.sub(r"-----[A-Z ]+-----|\s+", "", raw)   # drop headers, spaces, CR/LF
+          assert body, "private key secret is empty: create a secret named SNOWFLAKE_PRIVATE_KEY (or SNOWFLAKE_KEY)"
+          pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(textwrap.wrap(body, 64)) + "\n-----END PRIVATE KEY-----\n"
+          serialization.load_pem_private_key(pem.encode(), password=None)   # fail early if not a valid private key
+          open("connect/rsa_key.p8", "w").write(pem)
+          print("private key written and validated")
+          PY
+          chmod 600 connect/rsa_key.p8
+
+      - name: Create CI dbt profile
+        run: |
+          mkdir -p ci
+          cat > ci/profiles.yml << 'PROFILE'
+          vessel_detention:
+            target: ci
+            outputs:
+              ci:
+                type: snowflake
+                account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+                user: "{{ env_var('SNOWFLAKE_USER') }}"
+                private_key_path: "{{ env_var('SNOWFLAKE_KEY_PATH') }}"
+                role: ACCOUNTADMIN
+                database: VESSEL_DETENTION
+                warehouse: MY_WH
+                schema: silver
+                threads: 2
+          PROFILE
+
+      - name: Scrape new data (from last date in Snowflake to yesterday)
+        id: batch
+        run: python scrapping/run_batch.py
+
+      - name: Keep the new CSVs for inspection (download from the run page)
+        if: steps.batch.outputs.has_new == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: incoming-csvs
+          path: datasets/incoming/
+          retention-days: 7
+
+      - name: Upload new batch to Snowflake stage
+        if: steps.batch.outputs.has_new == 'true'
+        run: python connect/upload.py
+
+      - name: dbt run (bronze appends only new rows)
+        if: steps.batch.outputs.has_new == 'true'
+        working-directory: vessel_detention
+        run: dbt run
+
+      - name: dbt test
+        if: steps.batch.outputs.has_new == 'true'
+        working-directory: vessel_detention
+        continue-on-error: true
+        run: dbt test

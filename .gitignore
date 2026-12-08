@@ -1,0 +1,17 @@
+/dataset/*
+datasets/*
+logs/*
+myenv/*
+tokyo_2024_out/*
+rsa_key.p8
+rsa_key.pub
+tokyo_detentions_out/*
+create_keys.py
+target/
+dbt_packages/
+logs/
+.env
+profiles.yml
+.user.yml
+**/.pbi/cache.abf
+**/.pbi/localSettings.json
